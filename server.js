@@ -5,7 +5,7 @@ const PORT = 3000;
 
 // --- DEINE BESITZER-DATEN (Hier anpassen!) ---
 const ADMIN_NAME = "Admin";
-const ADMIN_PASS = "12345";
+const ADMIN_PASS = "@@Sizar09";
 // ----------------------------------------------
 
 // --- DEIN GEMINI API-KEY (aus Google AI Studio) ---
