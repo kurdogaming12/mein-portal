@@ -51,6 +51,7 @@ const friendRequestSchema = new mongoose.Schema({
     created_at: { type: Date, default: Date.now }
 });
 
+
 const friendNicknameSchema = new mongoose.Schema({
     owner_user: { type: String, required: true },
     friend_user: { type: String, required: true },
