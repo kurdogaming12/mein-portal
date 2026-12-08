@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Drive Mad</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            background: #09090f;
+            overflow: hidden;
+            font-family: system-ui, -apple-system, sans-serif;
+        }
+
+        canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        .hud {
+            position: fixed;
+            top: 12px;
+            left: 14px;
+            right: 14px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            pointer-events: none;
+            color: #ffffff;
+            font-weight: 700;
+            font-size: 14px;
+            text-shadow: 0 2px 8px rgba(0, 0, 0, 0.7);
+        }
+
+        .touch-bar {
+            position: fixed;
+            bottom: 14px;
+            left: 14px;
+            right: 14px;
+            display: none;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        @media (pointer: coarse) {
+            .touch-bar {
+                display: flex;
+            }
+        }
+
+        .t-group {
+            display: flex;
+            gap: 10px;
+        }
+
+        .t-btn {
+            width: 60px;
+            height: 60px;
+            border-radius: 16px;
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            background: rgba(20, 20, 32, 0.85);
+            color: #ffffff;
+            font-size: 20px;
+            font-weight: 700;
+        }
+
+        .t-btn.active {
+            background: #ff1e38;
+            border-color: #ff1e38;
+        }
+    </style>
+</head>
+<body>
+    <div class="hud">
+        <span id="status-text">Strecke: 0%</span>
+        <span>Pfeile / WASD · R = Neustart</span>
+    </div>
+
+    <canvas id="game"></canvas>
+
+    <div class="touch-bar">
+        <div class="t-group">
+            <button type="button" class="t-btn" data-key="arrowleft">◀</button>
+            <button type="button" class="t-btn" data-key="arrowright">▶</button>
+        </div>
+        <div class="t-group">
+            <button type="button" class="t-btn" data-key="arrowup">▲</button>
+            <button type="button" class="t-btn" data-key="arrowdown">▼</button>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            const canvas = document.getElementById('game');
+            const ctx = canvas.getContext('2d');
+            const statusEl = document.getElementById('status-text');
+            const keys = {};
+            const goalX = 3600;
+
+            let car = resetCar();
+
+            function resetCar() {
+                return {
+                    x: 120,
+                    y: 200,
+                    vx: 0,
+                    vy: 0,
+                    angle: 0,
+                    angVel: 0,
+                    state: 'play'
+                };
+            }
+
+            function resize() {
+                canvas.width = window.innerWidth;
+                canvas.height = window.innerHeight;
+            }
+
+            function groundY(x) {
+                const base = canvas.height * 0.7;
+                if (x < 220) return base;
+                const d = x - 220;
+                return base - Math.sin(d * 0.011) * 55 - Math.cos(d * 0.0045) * 42 + Math.sin(d * 0.024) * 14;
+            }
+
+            window.addEventListener('resize', resize);
+            window.addEventListener('keydown', (e) => {
+                const k = e.key.toLowerCase();
+                keys[k] = true;
+                if (k === 'r') car = resetCar();
+            });
+            window.addEventListener('keyup', (e) => {
+                keys[e.key.toLowerCase()] = false;
+            });
+
+            document.querySelectorAll('.t-btn').forEach((btn) => {
+                const k = btn.getAttribute('data-key');
+                const down = (e) => {
+                    e.preventDefault();
+                    keys[k] = true;
+                    btn.classList.add('active');
+                };
+                const up = (e) => {
+                    e.preventDefault();
+                    keys[k] = false;
+                    btn.classList.remove('active');
+                };
+                btn.addEventListener('pointerdown', down);
+                btn.addEventListener('pointerup', up);
+                btn.addEventListener('pointercancel', up);
+                btn.addEventListener('pointerleave', up);
+            });
+
+            function loop() {
+                if (car.state === 'play') {
+                    if (keys['arrowright'] || keys['d']) car.vx += 0.42;
+                    if (keys['arrowleft'] || keys['a']) car.vx -= 0.35;
+                    if (keys['arrowup'] || keys['w']) car.angVel -= 0.0032;
+                    if (keys['arrowdown'] || keys['s']) car.angVel += 0.0032;
+                }
+
+                car.vx *= 0.985;
+                car.vy += 0.45;
+                car.x += car.vx;
+                car.y += car.vy;
+
+                const gy = groundY(car.x);
+                const slope = Math.atan2(groundY(car.x + 12) - groundY(car.x - 12), 24);
+
+                if (car.y + 18 >= gy) {
+                    car.y = gy - 18;
+                    car.vy = 0;
+                    car.angle += (slope - car.angle) * 0.25;
+                    car.angVel *= 0.6;
+                    if (Math.abs(car.angle - slope) > 1.25 && Math.abs(car.vx) > 2) {
+                        car.state = 'crash';
+                    }
+                } else {
+                    car.angle += car.angVel;
+                    car.angVel *= 0.98;
+                }
+
+                if (car.x >= goalX && car.state === 'play') {
+                    car.state = 'win';
+                }
+
+                const pct = Math.max(0, Math.min(100, Math.floor((car.x / goalX) * 100)));
+                statusEl.textContent =
+                    car.state === 'win'
+                        ? 'Ziel geschafft! (R)'
+                        : car.state === 'crash'
+                        ? 'Gekippt! (R)'
+                        : `Strecke: ${pct}%`;
+
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                const camX = car.x - canvas.width * 0.28;
+
+                ctx.beginPath();
+                ctx.moveTo(0, canvas.height);
+                for (let sx = 0; sx <= canvas.width; sx += 10) {
+                    ctx.lineTo(sx, groundY(sx + camX));
+                }
+                ctx.lineTo(canvas.width, canvas.height);
+                ctx.closePath();
+                ctx.fillStyle = '#1b2033';
+                ctx.fill();
+
+                ctx.beginPath();
+                for (let sx = 0; sx <= canvas.width; sx += 8) {
+                    const y = groundY(sx + camX);
+                    if (sx === 0) ctx.moveTo(sx, y);
+                    else ctx.lineTo(sx, y);
+                }
+                ctx.strokeStyle = '#00f0ff';
+                ctx.lineWidth = 3;
+                ctx.stroke();
+
+                const flagX = goalX - camX;
+                const flagY = groundY(goalX);
+                ctx.fillStyle = '#10b981';
+                ctx.fillRect(flagX, flagY - 65, 6, 65);
+                ctx.fillRect(flagX + 6, flagY - 65, 34, 20);
+
+                ctx.save();
+                ctx.translate(car.x - camX, car.y);
+                ctx.rotate(car.angle);
+                ctx.fillStyle = '#ff1e38';
+                ctx.fillRect(-28, -14, 56, 20);
+                ctx.fillStyle = '#ffd166';
+                ctx.fillRect(-14, -24, 28, 11);
+                ctx.fillStyle = '#111111';
+                ctx.beginPath();
+                ctx.arc(-17, 10, 9, 0, Math.PI * 2);
+                ctx.arc(17, 10, 9, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+
+                if (car.state !== 'play') {
+                    ctx.fillStyle = 'rgba(0,0,0,0.65)';
+                    ctx.fillRect(0, 0, canvas.width, canvas.height);
+                    ctx.fillStyle = '#ffffff';
+                    ctx.font = 'bold 28px sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(
+                        car.state === 'win' ? 'Ziel erreicht! Drücke R' : 'Gekippt! Drücke R',
+                        canvas.width / 2,
+                        canvas.height / 2
+                    );
+                }
+
+                requestAnimationFrame(loop);
+            }
+
+            resize();
+            loop();
+        })();
+    </script>
+</body>
+</html>
